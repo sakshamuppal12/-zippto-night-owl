@@ -1,0 +1,12 @@
+SELECT count(*) delivered FROM clean;
+SELECT city,round(sum(net),2) net_gmv FROM post GROUP BY city ORDER BY net_gmv DESC;
+SELECT round(100.*avg(band='Night'),4) night_pct FROM post;
+SELECT band,round(avg(gmv),2) aov FROM post GROUP BY band;
+SELECT band,round(100.*avg(ontime),4) on_time_pct FROM post GROUP BY band;
+SELECT band,round(avg(cm),4) margin FROM post GROUP BY band;
+SELECT city,round(avg(cm),4) margin FROM post WHERE band='Night' GROUP BY city ORDER BY margin LIMIT 1;
+SELECT round(100.*avg(k>=2),4) repeat_pct FROM (SELECT customer_id,count(*) k FROM post WHERE band='Night' GROUP BY customer_id);
+SELECT band,round(100.*sum(refund)/sum(gmv),4) refund_pct FROM post GROUP BY band;
+SELECT count(*)-count(DISTINCT order_id) duplicates FROM raw;
+SELECT count(*) utc_rows FROM raw WHERE created_at LIKE '%Z';
+WITH rates AS (SELECT u.arm,count(p.order_id)*1./count(DISTINCT u.customer_id) v FROM users u LEFT JOIN post p ON u.customer_id=p.customer_id AND p.band='Night' GROUP BY u.arm) SELECT round(f.v,6) free,round(c.v,6) control,round(100*(f.v/c.v-1),4) lift_pct FROM rates f,rates c WHERE f.arm='free_delivery' AND c.arm='control';
