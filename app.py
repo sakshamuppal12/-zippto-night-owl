@@ -50,7 +50,7 @@ def display_value(name, v):
 
 
 def plot(chart, height=230):
-    chart = (chart.properties(height=height).configure_view(stroke=None)
+    chart = (chart.properties(height=height,background="transparent").configure_view(stroke=None)
              .configure_axis(domain=False, tickSize=0, gridColor="#e5eaf0", labelPadding=8,
                              labelColor="#516075", labelFontSize=12, title=None))
     st.altair_chart(chart, use_container_width=True, theme=None)
@@ -61,9 +61,12 @@ st.markdown("""
 .block-container{max-width:1330px;padding:3.6rem 3% 3rem}
 [data-testid="stHeader"]{background:#f5f6f8}
 [data-testid="stVerticalBlock"]{gap:.8rem}
-[data-testid="stVerticalBlockBorderWrapper"]{background:white;border-radius:16px}
+[data-testid="stVerticalBlockBorderWrapper"]:not(:has(.hero)){border-radius:16px}
+[data-baseweb="select"]>div{border:1px solid #dbe2eb}
+[data-baseweb="tab-panel"] [data-testid="stVerticalBlockBorderWrapper"]{background:white}
+[data-testid="stTabs"]{margin-top:6px}
 .hero{position:relative;overflow:hidden;background:linear-gradient(115deg,#102139,#20396a);
-color:white;border-radius:18px;padding:23px 28px}
+color:white;border-radius:18px;padding:23px 28px;margin-bottom:14px}
 .hero b{color:#94e2ce;letter-spacing:2px;font-size:12px}
 .hero h1{color:white;font-size:32px;letter-spacing:-1px;padding:5px 0;line-height:1.2}
 .hero p{margin:4px 0 0;color:#e2eaf8;font-size:15px;max-width:70%}
@@ -146,7 +149,7 @@ with overview:
         extent = max(abs(cities.value).max(),1)
         scale = alt.Scale(domain=[min(0,cities.value.min())-.25*extent,max(0,cities.value.max())+.25*extent])
         chart = alt.Chart(cities).encode(y=alt.Y("city:N",sort=list(cities.city)),
-                     x=alt.X("value:Q",scale=scale),tooltip=["city","Orders","label"])
+                     x=alt.X("value:Q",scale=scale,axis=alt.Axis(tickCount=6)),tooltip=["city","Orders","label"])
         bars = chart.mark_bar(size=25,cornerRadius=4).encode(color=alt.condition(
             "datum.value < 0",alt.value(RED),alt.value(GREEN)))
         zero = alt.Chart(pd.DataFrame({"v":[0]})).mark_rule(color="#bac5ce").encode(x="v:Q")
@@ -155,7 +158,10 @@ with overview:
                   [("datum.value < 0","right",-6),("datum.value >= 0","left",6)]]
         plot(alt.layer(zero,bars,*labels),210)
         best = cities.iloc[0]
-        st.caption(f"{best.city} · {money(best.value)} per order across {best.Orders:,} deliveries.")
+        if cities.value.max() < 0 and len(cities)>1:
+            st.caption(f"All four cities lost money. {best.city} came closest to break-even at {money(best.value)} per order.")
+        else:
+            st.caption(f"{best.city} · {money(best.value)} per order across {best.Orders:,} deliveries.")
     with right.container(border=True):
         title,picker=st.columns([1,1],vertical_alignment="center")
         title.markdown("#### Order patterns")
@@ -169,10 +175,11 @@ with overview:
             x=alt.X("period:O",sort=list(trend.period),axis=alt.Axis(labelAngle=-35)),
             y=alt.Y("amount:Q",scale=alt.Scale(zero=False)),
             tooltip=[alt.Tooltip("period:N",title="Week of" if dim=="week" else "Hour"),alt.Tooltip("formatted:N",title=chosen)])
-        plot(chart,195)
+        st.caption("Week beginning · IST" if dim=="week" else "Hour of day · IST")
+        plot(chart,210)
         peak=trend.loc[trend.amount.idxmax()]
-        st.caption(f"Highest {chosen.lower()} · {peak.formatted} {'in the week of' if dim=='week' else 'at'} {peak.period}.")
-    st.markdown("#### Inspect the orders")
+        st.caption(f"Peak {'week' if dim=='week' else 'hour'} · {peak.period} · {peak.formatted} {chosen.lower()}.")
+    st.markdown("#### Compare delivery results")
     key=st.radio("Break down by",["city","hour","week","arm","band"],horizontal=True,
                  format_func=lambda x:{"arm":"Experiment group","hour":"Hour (IST)"}.get(x,x.title()))
     table=breakdown(df,key)
@@ -211,6 +218,10 @@ with economics:
         profit=volume_sim*(unit+fee_sim)-2300
         needed=math.ceil(2300/(unit+fee_sim))
         st.metric("Simulated contribution per store-night",money(profit))
+        if volume_sim < needed:
+            st.write(f"**{needed-volume_sim} more deliveries** would cover the remaining {money(-profit)} loss.")
+        else:
+            st.write(f"The shift clears its fixed cost by **{money(profit)}**.")
         st.write(f"At this fee, **{needed} orders** cover a ₹2,300 shift.")
         st.caption("Basket mix, rider and packaging costs stay fixed. Try ₹0 and ₹25. Demand may change when the price changes.")
 
